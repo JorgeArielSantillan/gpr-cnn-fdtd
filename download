@@ -1,0 +1,12 @@
+# Dataset generado (se reproduce con generar_dataset.py; pesa cientos de MB)
+dataset/
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+# Editor / sistema
+.vscode/
+.DS_Store
+Thumbs.db
+frames/

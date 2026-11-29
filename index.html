@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPR + CNN — Buried object detection | Jorge Ariel Santillán</title>
+<meta name="description" content="Ground-penetrating radar simulated with FDTD and a convolutional neural network that detects, classifies and locates buried objects.">
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --line:#273040; --text:#e6edf3; --muted:#9aa7b4;
+    --accent:#f0a83a; --accent2:#4fb3d9; --ok:#5cc98a;
+    --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--accent2)}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+  header{padding:72px 0 40px;border-bottom:1px solid var(--line);
+         background:radial-gradient(1200px 400px at 20% -10%,#2a2113 0,transparent 60%)}
+  .tag{font:600 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+  h1{font-size:clamp(30px,5vw,50px);line-height:1.1;margin:.3em 0 .4em;max-width:22ch}
+  h2{font-size:28px;margin:0 0 .6em}
+  h3{font-size:18px;margin:.2em 0 .4em}
+  .lead{font-size:19px;color:var(--muted);max-width:62ch}
+  .btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+  .btn{display:inline-block;padding:10px 18px;border-radius:8px;text-decoration:none;
+       font-weight:600;border:1px solid var(--line);color:var(--text)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#1a1205}
+  section{padding:60px 0;border-bottom:1px solid var(--line)}
+  .grid{display:grid;gap:18px}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+  .g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  .gp{grid-template-columns:repeat(auto-fit,minmax(420px,1fr))}
+  @media (max-width:520px){.gp{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
+  .card p{color:var(--muted);margin:.3em 0 0}
+  .num{font:700 34px var(--mono);color:var(--accent)}
+  .num small{font-size:16px;color:var(--muted);font-weight:400}
+  .step{font:600 13px var(--mono);color:var(--accent2)}
+  figure{margin:0}
+  figure img{width:100%;border-radius:10px;border:1px solid var(--line);background:#fff}
+  figcaption{color:var(--muted);font-size:14px;margin-top:8px}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--muted);font-weight:600}
+  td.b{color:var(--ok);font-weight:700;font-family:var(--mono)}
+  td.m{font-family:var(--mono)}
+  .demo{display:grid;grid-template-columns:1fr 280px;gap:20px;align-items:start}
+  @media (max-width:820px){.demo{grid-template-columns:1fr}}
+  canvas{width:100%;background:#0a0d12;border:1px solid var(--line);border-radius:10px;display:block}
+  label{display:block;font-size:14px;color:var(--muted);margin:14px 0 4px}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .val{font-family:var(--mono);color:var(--text)}
+  ul.clean{padding-left:18px;color:var(--muted)} ul.clean li{margin:.3em 0}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{font:13px var(--mono);padding:5px 10px;border:1px solid var(--line);border-radius:20px;color:var(--muted)}
+  footer{padding:40px 0;color:var(--muted);font-size:14px}
+  .lang{position:fixed;top:16px;right:18px;z-index:10;display:flex;gap:6px;font:600 13px var(--mono)}
+  .lang a{padding:6px 11px;border:1px solid var(--line);border-radius:20px;background:var(--panel);color:var(--muted);text-decoration:none}
+  .lang a.on{background:var(--accent);border-color:var(--accent);color:#1a1205}
+</style>
+</head>
+<body>
+<nav class="lang"><a class="on" href="index.html">EN</a><a href="es.html">ES</a></nav>
+
+<header>
+  <div class="wrap">
+    <div class="tag">Portfolio project · Electromagnetics + Deep Learning</div>
+    <h1>What is buried, where, and how deep?</h1>
+    <p class="lead">A ground-penetrating radar simulated from scratch with FDTD, and a convolutional neural network
+      that reads the radar images and answers four questions at once.</p>
+    <img src="img/gpr_cnn_en.gif" alt="Animation: pulse, B-scan and CNN prediction"
+         style="width:100%;max-width:560px;border-radius:12px;border:1px solid var(--line);margin-top:26px;display:block">
+    <div class="btns">
+      <a class="btn primary" href="https://github.com/JorgeArielSantillan/gpr-cnn-fdtd">View the code on GitHub</a>
+      <a class="btn" href="#resultados">Results</a>
+      <a class="btn" href="#demo">Interactive demo</a>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>The problem</h2>
+    <p class="lead">Before digging, an operator scans the ground with a GPR. Every buried object leaves a
+      <strong>hyperbola</strong> in the image (B-scan): its apex gives position and depth, its opening depends on
+      the soil, and its polarity reveals the material. Today a person reads these images.
+      This project automates it.</p>
+    <div class="grid g4" style="margin-top:28px">
+      <div class="card"><h3>What?</h3><p>No object, metal, PVC or air void.</p></div>
+      <div class="card"><h3>Where?</h3><p>Horizontal position and depth, in centimeters.</p></div>
+      <div class="card"><h3>How big?</h3><p>Radius of the buried object.</p></div>
+      <div class="card"><h3>Which soil?</h3><p>Permittivity εr, inferred from the hyperbola shape.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="demo">
+  <div class="wrap">
+    <h2>How the hyperbola forms</h2>
+    <p class="lead">The echo travel time is <span class="val">t = 2·√((x − x₀)² + d²) / v</span>,
+      with v = c/√εr. Change the depth and the soil and watch how the curve the network learns to read changes.</p>
+    <div class="demo" style="margin-top:24px">
+      <canvas id="cv" width="760" height="460" aria-label="Simulation of how the hyperbola forms"></canvas>
+      <div class="card">
+        <label>Object depth: <span class="val" id="vd"></span></label>
+        <input type="range" id="d" min="10" max="50" value="30">
+        <label>Object position: <span class="val" id="vx"></span></label>
+        <input type="range" id="x0" min="30" max="100" value="65">
+        <label>Soil permittivity εr: <span class="val" id="ve"></span></label>
+        <input type="range" id="er" min="4" max="12" step="0.5" value="6">
+        <label>Material</label>
+        <select id="mat" style="width:100%;padding:6px;background:#0a0d12;color:var(--text);border:1px solid var(--line);border-radius:6px">
+          <option value="-1">Metal (inverts polarity)</option>
+          <option value="1">PVC / air void</option>
+        </select>
+        <p style="font-size:13px;margin-top:14px">Illustrative animation using the travel-time formula.
+          The dataset B-scans come from the full FDTD solver.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Pipeline</h2>
+    <div class="grid gp">
+      <div class="card">
+        <div class="step">01 · PHYSICS</div>
+        <h3>Custom 2D FDTD solver</h3>
+        <p>Based on chapter 3 of <em>Electromagnetic Simulation Using the FDTD Method with Python</em>
+          (Sullivan): PML, lossy soil, metal as a perfect conductor. Vectorized with NumPy with all 32 antenna
+          positions in parallel, about 100× faster than the original code.</p>
+      </div>
+      <div class="card">
+        <div class="step">02 · DATA</div>
+        <h3>2,000 synthetic B-scans</h3>
+        <p>Soil with εr from 4 to 12 and σ from 1 to 20 mS/m, objects of 2–8 cm buried 10–50 cm deep, 0–4 random
+          stones as clutter. Background removal and time gain, as in a real GPR.</p>
+      </div>
+      <div class="card">
+        <div class="step">03 · MODEL</div>
+        <h3>Multi-task CNN (PyTorch)</h3>
+        <p>Shared convolutional backbone with two heads: classification and regression. Images are not
+          normalized individually, to preserve the polarity and amplitude that tell materials apart.</p>
+      </div>
+      <div class="card">
+        <div class="step">04 · EVALUATION</div>
+        <h3>Tested on unseen data</h3>
+        <p>300 held-out B-scans, confusion matrix, true-vs-predicted scatter plots and a comparison of
+          performance versus dataset size.</p>
+      </div>
+    </div>
+    <figure style="margin-top:26px">
+      <img src="img/demo_bscan.png" alt="Geometry, wave propagation and simulated B-scan">
+      <figcaption>FDTD simulation of a metal pipe 30 cm deep: geometry, wavefront at two instants,
+        raw B-scan, processed B-scan (the hyperbola) and one trace.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="resultados">
+  <div class="wrap">
+    <h2>Results</h2>
+    <div class="grid g4">
+      <div class="card"><div class="num">96.3<small> %</small></div><p>accuracy over 4 classes</p></div>
+      <div class="card"><div class="num">1.6<small> cm</small></div><p>mean depth error</p></div>
+      <div class="card"><div class="num">2.0<small> cm</small></div><p>mean position error</p></div>
+      <div class="card"><div class="num">±0.44</div><p>soil εr error (range 4–12)</p></div>
+    </div>
+
+    <h3 style="margin-top:36px">More data, better model</h3>
+    <table>
+      <tr><th>Metric (test)</th><th>1,300 B-scans</th><th>2,000 B-scans</th></tr>
+      <tr><td>Classification accuracy</td><td class="m">94.4 %</td><td class="b">96.3 %</td></tr>
+      <tr><td>Position error</td><td class="m">2.4 cm</td><td class="b">2.0 cm</td></tr>
+      <tr><td>Depth error</td><td class="m">1.5 cm</td><td class="b">1.6 cm</td></tr>
+      <tr><td>Radius error</td><td class="m">0.7 cm</td><td class="b">0.6 cm</td></tr>
+      <tr><td>Soil εr error</td><td class="m">0.54</td><td class="b">0.44</td></tr>
+    </table>
+
+    <div class="grid g2" style="margin-top:28px">
+      <figure><img src="img/matriz_confusion.png" alt="Confusion matrix" onerror="this.parentNode.style.display='none'">
+        <figcaption>Test confusion matrix. Metal is always recognized (its echo inverts polarity);
+          errors only occur between PVC and air voids, which differ only in echo amplitude.</figcaption></figure>
+      <figure><img src="img/curvas.png" alt="Training curves" onerror="this.parentNode.style.display='none'">
+        <figcaption>Loss and accuracy during training.</figcaption></figure>
+    </div>
+    <figure style="margin-top:18px"><img src="img/regresion.png" alt="True vs predicted regression" onerror="this.parentNode.style.display='none'">
+      <figcaption>Position, depth, radius and εr: true vs predicted.</figcaption></figure>
+    <figure style="margin-top:18px"><img src="img/ejemplos.png" alt="Prediction examples" onerror="this.parentNode.style.display='none'">
+      <figcaption>Test B-scans with the network prediction (green: correct, red: wrong).</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap grid g2">
+    <div>
+      <h2>Honest limitations</h2>
+      <ul class="clean">
+        <li>100 % simulated data: field performance would be lower; fine-tuning with measured data is needed.</li>
+        <li>2D model: objects are infinite cylinders (a good approximation for pipes and cables).</li>
+        <li>Homogeneous soil and one object per image.</li>
+      </ul>
+      <h3 style="margin-top:22px">Next steps</h3>
+      <ul class="clean">
+        <li>Layered soils and multiple objects (YOLO-style detection).</li>
+        <li>Validation with measured B-scans.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Stack</h2>
+      <div class="chips">
+        <span class="chip">Python</span><span class="chip">NumPy</span><span class="chip">PyTorch</span>
+        <span class="chip">Matplotlib</span><span class="chip">FDTD</span><span class="chip">PML</span>
+        <span class="chip">multi-task CNN</span><span class="chip">multiprocessing</span>
+      </div>
+      <h2 style="margin-top:30px">Author</h2>
+      <p><strong>Jorge Ariel Santillán</strong><br>
+        <span style="color:var(--muted)">Electrical Engineer (UNAHUR) · AI studies (Tecnicatura Universitaria en IA)</span><br>
+        <a href="https://github.com/JorgeArielSantillan">github.com/JorgeArielSantillan</a></p>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap">© 2026 Jorge Ariel Santillán · Code under MIT license</div></footer>
+
+<script>
+(() => {
+  const cv = document.getElementById('cv'), g = cv.getContext('2d');
+  const W = cv.width, H = cv.height, top = 150, bscanTop = 0;
+  const $ = id => document.getElementById(id);
+  const C = 30; // c en cm/ns
+  let ant = 20, pts = [], last = {};
+
+  function params(){
+    const d = +$('d').value, x0 = +$('x0').value, er = +$('er').value, s = +$('mat').value;
+    $('vd').textContent = d + ' cm'; $('vx').textContent = x0 + ' cm'; $('ve').textContent = er.toFixed(1);
+    return {d, x0, er, s, v: C / Math.sqrt(er)};
+  }
+  const X = cm => 40 + (cm - 10) / 110 * (W - 80);           // posición horizontal → px
+
+  function frame(){
+    const p = params();
+    const key = JSON.stringify(p);
+    if (key !== last.key){ pts = []; ant = 20; last.key = key; }
+    g.clearRect(0, 0, W, H);
+
+    // --- Panel superior: corte del terreno
+    g.fillStyle = '#1c2533'; g.fillRect(0, 0, W, top);
+    g.fillStyle = '#3a2d1c'; g.fillRect(0, 40, W, top - 40);
+    const depthPx = 40 + p.d / 55 * (top - 50);
+    g.fillStyle = p.s < 0 ? '#c9ced6' : '#6fb7d8';
+    g.beginPath(); g.arc(X(p.x0), depthPx, 7, 0, 7); g.fill();
+    g.fillStyle = '#f0a83a'; g.fillRect(X(ant) - 7, 26, 14, 10);
+    g.strokeStyle = 'rgba(240,168,58,.6)'; g.setLineDash([4, 4]);
+    g.beginPath(); g.moveTo(X(ant), 36); g.lineTo(X(p.x0), depthPx); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#9aa7b4'; g.font = '12px monospace';
+    g.fillText('antenna', X(ant) - 22, 18); g.fillText('soil εr = ' + p.er.toFixed(1), 10, 58);
+
+    // --- Panel inferior: B-scan
+    const y0 = top + 20, h = H - y0 - 20;
+    g.fillStyle = '#7f7f7f'; g.fillRect(40, y0, W - 80, h);
+    const tmax = 2 * Math.sqrt(90 * 90 + 50 * 50) / (C / Math.sqrt(12)) * 0.75;
+    const T = t => y0 + t / tmax * h;
+    const t = 2 * Math.sqrt((ant - p.x0) ** 2 + p.d ** 2) / p.v;
+    pts.push([ant, t]);
+    for (const [a, tt] of pts){
+      for (let k = -2; k <= 2; k++){
+        const w = Math.exp(-k * k / 2) * (k === 0 ? 1 : -0.6) * p.s;
+        g.fillStyle = w > 0 ? `rgba(255,255,255,${Math.abs(w)})` : `rgba(0,0,0,${Math.abs(w)})`;
+        g.fillRect(X(a) - 3, T(tt) + k * 3 - 1.5, 6, 3);
+      }
+    }
+    g.fillStyle = '#e6edf3'; g.font = '13px system-ui';
+    g.fillText('B-scan: two-way echo time (↓) vs antenna position (→)', 44, y0 - 6);
+    ant += 0.6; if (ant > 120){ ant = 20; pts = []; }
+    requestAnimationFrame(frame);
+  }
+  ['d', 'x0', 'er', 'mat'].forEach(id => $(id).addEventListener('input', () => {}));
+  frame();
+})();
+</script>
+</body>
+</html>
